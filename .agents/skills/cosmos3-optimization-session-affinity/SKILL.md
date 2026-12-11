@@ -160,13 +160,12 @@ Two workers share one GPU to keep the example on a single device; in
 production each replica normally has its own GPU. Paths below are relative to
 this skill's directory; run every command from it.
 
-1. **Prerequisites check.** Log in to NGC (the NIM image is not public), then
-   confirm Docker sees the GPU and has enough memory for two workers:
+1. **Prerequisites check.** Confirm Docker sees the GPU and has enough memory
+   for two workers:
 
    ```bash
-   echo "$NGC_API_KEY" | docker login nvcr.io --username '$oauthtoken' --password-stdin && \
-     docker run --rm --gpus device=0 --entrypoint nvidia-smi nvcr.io/nim/nvidia/cosmos3:2.2.0 \
-       --query-gpu=name,memory.total,memory.used --format=csv
+   docker run --rm --gpus device=0 --entrypoint nvidia-smi nvcr.io/nim/nvidia/cosmos3:2.2.0 \
+     --query-gpu=name,memory.total,memory.used --format=csv
    ```
 
    Continue when `memory.total` is at least 65536 MiB and `memory.used` is
