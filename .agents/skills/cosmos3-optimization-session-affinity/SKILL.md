@@ -70,9 +70,10 @@ counter rises; without the header round robin alternates between the workers.
 6. **Variant 1 pins**: image `nvcr.io/nim/nvidia/cosmos3:2.2.0` for the
    frontend and both workers (it bundles `ai-dynamo==1.5.0.dev20260902`, whose
    `dynamo.frontend` has the affinity options); Nano Reasoner FP8; one GPU with
-   at least 64 GiB (two workers of 30 GiB each; measured 66.9 GiB used in
-   total); Docker with the NVIDIA container toolkit; `curl` and `python3` on
-   the host (the NIM image has no `curl`); `NGC_API_KEY` exported. Do not swap in another frontend
+   at least 72,300 MiB, i.e. an 80 GB-class GPU (two workers of 30 GiB each
+   may take at most 85% of the GPU, the rest stays free for CUDA and the
+   system; a 64 GiB GPU is too small); Docker with the NVIDIA container
+   toolkit; `curl` and `python3` on the host (the NIM image has no `curl`); `NGC_API_KEY` exported. Do not swap in another frontend
    version: the worker and frontend must speak the same Dynamo runtime.
 
 ## How it works
@@ -168,9 +169,10 @@ this skill's directory; run every command from it.
      --query-gpu=name,memory.total,memory.used --format=csv
    ```
 
-   Continue when `memory.total` is at least 65536 MiB and `memory.used` is
-   near zero. **If another process uses the GPU**, stop here: two workers plus
-   another server will not fit.
+   Continue when `memory.total` is at least 72300 MiB and `memory.used` is
+   near zero; `scripts/launch_local.sh` refuses a smaller GPU. **If another
+   process uses the GPU**, stop here: two workers plus another server will not
+   fit.
 
 2. **Launch** (one call; it logs in to NGC, pulls the image, repairs the cache
    ownership for uid 1000, starts the frontend, then each worker in turn, and
@@ -230,16 +232,17 @@ documented by the cookbook, *unverified by this skill*.
   `verdict.sticky` is `true` (all `with_session_id` requests have the same
   `worker`) and `verdict.spread` is `true` (`without_session_id` requests hit
   both workers).
-- **Cache reuse**: in `with_session_id`, `prefix_hit_tokens` is near zero for
-  the first request on a cold worker and large for the following ones (most of
-  the video's tokens). A request without the header that lands on the other,
-  cold worker shows few hits. Verified with the steps above on a fresh stack
-  (1x H100 NVL 94 GB, NIM 2.2.0): the session's four requests all went to
-  worker 0 with 0/1684, then 1648/1682, 1648/1681 and 1648/1687 prefix-hit
-  tokens (first request 9.7 s, later ones 0.06–0.44 s). Without the header
-  they alternated between workers 1 and 0, and worker 1's first request
-  missed again (0/1684, 9.0 s). On a rerun against warm workers every request
-  hits, so judge cache reuse on a fresh launch.
+- **Cache reuse**: each phase sends its own system-prompt tag, unique per run,
+  ahead of the video, so neither phase can reuse the other's or an earlier
+  run's prefix cache. In `with_session_id`, `prefix_hit_tokens` is near zero
+  for the first request and covers most of the video's tokens for the next
+  three, all on one worker. In `without_session_id`, round robin sends the
+  first request to each worker cold: two misses, then hits.
+- **Latency is illustrative, not a benchmark**: the per-worker multimodal
+  processor cache (the decoded video) is not reset between phases or runs, so
+  only the very first request after a launch pays the full video preparation.
+  Judge the check by the routing and the prefix-cache hits; compare throughput
+  with a benchmark such as the recipe in the Decision table.
 - **Answers**: every `answer` is non-empty text about the video. The check
   does not grade answer quality.
 - **Where the counters come from**: each worker's Dynamo system port

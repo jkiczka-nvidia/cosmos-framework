@@ -51,17 +51,20 @@ def snapshot(workers):
     return [counters(url) for url in workers]
 
 
-def chat(frontend, model, video_url, question, session_id, max_tokens):
+def chat(frontend, model, video_url, question, session_id, max_tokens, run_tag):
     body = {
         "model": model,
         "messages": [
+            # A per-phase, per-run tag ahead of the video: the prefix cache cannot carry the
+            # video's tokens from the other phase or from an earlier run into this one.
+            {"role": "system", "content": f"Run {run_tag}."},
             {
                 "role": "user",
                 "content": [
                     {"type": "video_url", "video_url": {"url": video_url}},
                     {"type": "text", "text": question},
                 ],
-            }
+            },
         ],
         "max_tokens": max_tokens,
         "temperature": 0,
@@ -77,10 +80,11 @@ def chat(frontend, model, video_url, question, session_id, max_tokens):
 
 
 def run_phase(name, args, model, video_url, session_id):
+    run_tag = f"{name}-{time.time_ns()}"
     results = []
     for question in QUESTIONS:
         before = snapshot(args.worker_metrics)
-        latency, answer = chat(args.frontend, model, video_url, question, session_id, args.max_tokens)
+        latency, answer = chat(args.frontend, model, video_url, question, session_id, args.max_tokens, run_tag)
         time.sleep(args.settle)
         after = snapshot(args.worker_metrics)
         deltas = [{k: a[k] - b[k] for k in COUNTERS} for b, a in zip(before, after)]
