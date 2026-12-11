@@ -160,12 +160,13 @@ Two workers share one GPU to keep the example on a single device; in
 production each replica normally has its own GPU. Paths below are relative to
 this skill's directory; run every command from it.
 
-1. **Prerequisites check.** Confirm Docker sees the GPU and has enough memory
-   for two workers:
+1. **Prerequisites check.** Log in to NGC (the NIM image is not public), then
+   confirm Docker sees the GPU and has enough memory for two workers:
 
    ```bash
-   docker run --rm --gpus device=0 --entrypoint nvidia-smi nvcr.io/nim/nvidia/cosmos3:2.2.0 \
-     --query-gpu=name,memory.total,memory.used --format=csv
+   echo "$NGC_API_KEY" | docker login nvcr.io --username '$oauthtoken' --password-stdin && \
+     docker run --rm --gpus device=0 --entrypoint nvidia-smi nvcr.io/nim/nvidia/cosmos3:2.2.0 \
+       --query-gpu=name,memory.total,memory.used --format=csv
    ```
 
    Continue when `memory.total` is at least 65536 MiB and `memory.used` is
@@ -175,15 +176,20 @@ this skill's directory; run every command from it.
 2. **Launch** (one call; it logs in to NGC, pulls the image, repairs the cache
    ownership for uid 1000, starts the frontend, then each worker in turn, and
    returns when the frontend lists two instances). A cold start downloads the
-   model once into `LOCAL_NIM_CACHE`; the second worker reuses it.
+   model once into `LOCAL_NIM_CACHE`; the second worker reuses it. The cache
+   must be on a local disk the Docker daemon can reach, so the command puts it
+   under `/tmp`; use another local disk with at least 50 GB free if `/tmp` is
+   small.
 
    ```bash
-   bash scripts/launch_local.sh
+   LOCAL_NIM_CACHE=/tmp/cosmos3-sa-nim-cache bash scripts/launch_local.sh
    ```
 
    Success ends with `frontend lists 2 generate instance(s)` and a `READY:`
-   line. On failure the script prints the failing container's last 160 log
-   lines; fix the cause, run `bash scripts/teardown_local.sh`, then relaunch.
+   line; on 1x H100 NVL with a cold model cache the workers were ready after
+   239 s and 178 s. On failure the script prints the failing container's last
+   160 log lines; fix the cause, run `bash scripts/teardown_local.sh`, then
+   relaunch.
 
 3. **Run the check.** Four questions with a stable session ID, then the same
    four without the header:
@@ -228,13 +234,13 @@ documented by the cookbook, *unverified by this skill*.
 - **Cache reuse**: in `with_session_id`, `prefix_hit_tokens` is near zero for
   the first request on a cold worker and large for the following ones (most of
   the video's tokens). A request without the header that lands on the other,
-  cold worker shows few hits. Verified on a fresh stack (1x B200, NIM 2.2.0):
-  the session's four requests all went to worker 0 with 0/1684, then
-  1648/1682, 1648/1681 and 1648/1687 prefix-hit tokens (first request 11.0 s,
-  later ones 0.05–0.4 s). Without the header they alternated between workers
-  1 and 0, and worker 1's first request missed again (0/1684, 10.9 s). On a
-  rerun against warm workers every request hits, so judge cache reuse on a
-  fresh launch.
+  cold worker shows few hits. Verified with the steps above on a fresh stack
+  (1x H100 NVL 94 GB, NIM 2.2.0): the session's four requests all went to
+  worker 0 with 0/1684, then 1648/1682, 1648/1681 and 1648/1687 prefix-hit
+  tokens (first request 9.7 s, later ones 0.06–0.44 s). Without the header
+  they alternated between workers 1 and 0, and worker 1's first request
+  missed again (0/1684, 9.0 s). On a rerun against warm workers every request
+  hits, so judge cache reuse on a fresh launch.
 - **Answers**: every `answer` is non-empty text about the video. The check
   does not grade answer quality.
 - **Where the counters come from**: each worker's Dynamo system port

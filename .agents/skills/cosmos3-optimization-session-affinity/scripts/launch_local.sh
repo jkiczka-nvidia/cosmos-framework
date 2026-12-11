@@ -45,7 +45,10 @@ docker pull -q "$NIM_IMAGE"
 # The daemon resolves -v paths on the host and may create them root-owned; the NIM runs as uid 1000.
 mkdir -p "$LOCAL_NIM_CACHE"
 docker run --rm --user 0 --entrypoint /bin/sh -v "$LOCAL_NIM_CACHE:/opt/nim/.cache" "$NIM_IMAGE" \
-  -c 'chown -R 1000:1000 /opt/nim/.cache && chmod -R u+rwX /opt/nim/.cache'
+  -c 'chown -R 1000:1000 /opt/nim/.cache && chmod -R u+rwX /opt/nim/.cache' \
+  || { echo "The Docker daemon cannot mount LOCAL_NIM_CACHE=$LOCAL_NIM_CACHE:" \
+            "set LOCAL_NIM_CACHE to a local disk, e.g. /tmp/cosmos3-sa-nim-cache" >&2
+       exit 1; }
 docker run --rm --entrypoint /bin/sh -v "$LOCAL_NIM_CACHE:/opt/nim/.cache" "$NIM_IMAGE" \
   -c 'mkdir -p /opt/nim/.cache/.w && touch /opt/nim/.cache/.w/f && rm -r /opt/nim/.cache/.w' \
   || { echo "LOCAL_NIM_CACHE=$LOCAL_NIM_CACHE is not writable by uid 1000: use a directory of your own" >&2; exit 1; }
