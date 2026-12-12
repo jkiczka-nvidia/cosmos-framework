@@ -246,7 +246,8 @@ documented by the cookbook, *unverified by this skill*.
 - **Latency is illustrative, not a benchmark**: the per-worker multimodal
   processor cache (the decoded video) is not reset between phases or runs, so
   only each worker's first request after a launch pays the full video
-  preparation (10.4 s and 9.5 s in the run above). Later prefix-cache misses
+  preparation together with any one-off warm-up (10.4 s and 9.5 s in the run
+  above). Later prefix-cache misses
   took 0.2–0.6 s and hits about 0.1 s. Judge the check by the routing and the
   prefix-cache hits; compare throughput with a benchmark such as the recipe in
   the Decision table.
