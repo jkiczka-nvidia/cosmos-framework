@@ -187,8 +187,8 @@ this skill's directory; run every command from it.
    ```
 
    Success ends with `frontend lists 2 generate instance(s)` and a `READY:`
-   line; on 1x H100 NVL with a cold model cache the workers were ready after
-   239 s and 178 s. On failure the script prints the failing container's last
+   line; with a cold model cache the workers were ready after 239 s and 178 s
+   on 1x H100 NVL, and after 261 s and 200 s on 1x H100 80 GB. On failure the script prints the failing container's last
    160 log lines; fix the cause, run `bash scripts/teardown_local.sh`, then
    relaunch.
 
@@ -237,12 +237,19 @@ documented by the cookbook, *unverified by this skill*.
   run's prefix cache. In `with_session_id`, `prefix_hit_tokens` is near zero
   for the first request and covers most of the video's tokens for the next
   three, all on one worker. In `without_session_id`, round robin sends the
-  first request to each worker cold: two misses, then hits.
+  first request to each worker cold: two misses, then hits. Verified on a
+  fresh stack (1x H100 80 GB, NIM 2.2.0), run twice in a row: each run's
+  session went to one worker with 0/1712, then 1680/1710, 1680/1709 and
+  1680/1715 prefix-hit tokens; without the header the requests alternated
+  between the workers with 0/1713, 0/1711, 1680/1710 and 1680/1716. The
+  second run showed the same misses as the first.
 - **Latency is illustrative, not a benchmark**: the per-worker multimodal
   processor cache (the decoded video) is not reset between phases or runs, so
-  only the very first request after a launch pays the full video preparation.
-  Judge the check by the routing and the prefix-cache hits; compare throughput
-  with a benchmark such as the recipe in the Decision table.
+  only each worker's first request after a launch pays the full video
+  preparation (10.4 s and 9.5 s in the run above). Later prefix-cache misses
+  took 0.2–0.6 s and hits about 0.1 s. Judge the check by the routing and the
+  prefix-cache hits; compare throughput with a benchmark such as the recipe in
+  the Decision table.
 - **Answers**: every `answer` is non-empty text about the video. The check
   does not grade answer quality.
 - **Where the counters come from**: each worker's Dynamo system port
